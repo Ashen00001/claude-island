@@ -1,0 +1,6 @@
+#!/bin/zsh
+set -uo pipefail
+cd "${0:A:h}/.."
+scripts/build >/dev/null 2>&1 || { echo "FAIL build"; exit 1; }
+echo "PASS build"
+"build/Claude Island.app/Contents/MacOS/ClaudeIsland" --selftest

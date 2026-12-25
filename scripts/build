@@ -1,0 +1,37 @@
+#!/bin/zsh
+set -euo pipefail
+cd "${0:A:h}/.."
+
+app="build/Claude Island.app"
+appex="$app/Contents/PlugIns/ClaudeIslandWidgets.appex"
+sdk=$(xcrun --show-sdk-path --sdk macosx)
+flags=(-O -sdk "$sdk" -target arm64-apple-macos27.3 -swift-version 5)
+
+rm -rf "$app"
+mkdir -p "$app/Contents/MacOS" "$appex/Contents/MacOS"
+cp Resources/App.plist "$app/Contents/Info.plist"
+cp Resources/Widget.plist "$appex/Contents/Info.plist"
+
+xcrun swiftc $flags -module-name ClaudeIsland Sources/Shared/*.swift Sources/App/*.swift \
+    -o "$app/Contents/MacOS/ClaudeIsland" &
+app_job=$!
+xcrun swiftc $flags -module-name ClaudeIslandWidgets -parse-as-library -application-extension \
+    -Xlinker -e -Xlinker _NSExtensionMain Sources/Shared/*.swift Sources/Widget/*.swift \
+    -o "$appex/Contents/MacOS/ClaudeIslandWidgets" &
+widget_job=$!
+wait $app_job
+wait $widget_job
+
+codesign --force --sign - --entitlements Resources/Widget.entitlements "$appex"
+codesign --force --sign - "$app"
+
+if [[ "${1:-}" == "--install" ]]; then
+    pkill -x ClaudeIsland 2>/dev/null || true
+    mkdir -p ~/Applications
+    rm -rf ~/Applications/"Claude Island.app"
+    cp -R "$app" ~/Applications/
+    open ~/Applications/"Claude Island.app"
+    echo "installed ~/Applications/Claude Island.app"
+else
+    echo "built $app"
+fi
